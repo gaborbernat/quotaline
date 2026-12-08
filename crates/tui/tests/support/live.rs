@@ -141,7 +141,7 @@ fn live_engine_runs_every_command() {
         (b":diagnostics\r", "history_path"),
         (b":issue\r", "https://github.com/"),
         (b":spend\r", "by_provider"),
-        (b":reviews\r", "review"),
+        (b":reviews\r", "\"week\""),
         (b":logs full\r", "Service started"),
         (b"2", "Latest"),
         (b"[", "Latest"),
@@ -151,8 +151,8 @@ fn live_engine_runs_every_command() {
         (b":refresh invalid\r", "Refresh was declined by Quotaline"),
         (b":visibility nonsense\r", "expected"),
         (b":visibility {}\r", "missing field"),
-        (b":metric projectCost\r", "Latest"),
-        (b":metric unknown\r", "unknown"),
+        (b":metric projectCost\r", "Cost by project"),
+        (b":metric unknown\r", "Unknown metric"),
     ] {
         cli.write(keys);
         cli.read_until(reply);

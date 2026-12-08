@@ -171,7 +171,13 @@ fn live_engine_runs_every_command() {
             assert!(Instant::now() < deadline, "{command} wrote nothing");
             cli.read_output();
         }
-        assert!(fs::read_to_string(path).unwrap().starts_with(header));
+        let exported = fs::read_to_string(path).unwrap();
+        assert!(
+            exported.starts_with(header),
+            "{command} wrote {:?} on {:?}",
+            exported.lines().next(),
+            cli.screen.screen().contents()
+        );
     }
     for command in [":export", ":export-all"] {
         cli.write(format!("{command} /\r").as_bytes());

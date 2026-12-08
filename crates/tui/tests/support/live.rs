@@ -107,6 +107,28 @@ fn live_engine_serves_usage_history_settings_and_logs() {
 }
 
 #[test]
+fn quitting_hands_the_lease_to_other_front_ends_before_exiting() {
+    let home = Home::offline();
+    let mut cli = Interactive::start(&mut home.command());
+    let held = |table: &str| {
+        let live = rusqlite::Connection::open_with_flags(
+            home.data().join("live.sqlite3"),
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .ok()?;
+        live.query_row(&format!("SELECT count(*) FROM {table}"), [], |row| row.get::<_, i64>(0))
+            .ok()
+    };
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while held("lease") != Some(1) {
+        assert!(Instant::now() < deadline, "the engine never took the lease");
+        cli.read_output();
+    }
+    cli.quit(b"q");
+    assert_eq!((held("lease"), held("presence")), (Some(0), Some(0)));
+}
+
+#[test]
 fn history_moves_between_readings_with_the_keyboard_and_mouse() {
     let home = Home::demo();
     let mut cli = Interactive::start(&mut home.command());

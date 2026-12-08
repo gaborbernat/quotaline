@@ -11,14 +11,20 @@ use std::{
     path::Path,
     sync::Arc,
 };
-use tokio::{runtime::Runtime, task::JoinHandle};
+use tokio::{
+    runtime::{Handle, Runtime},
+    task::{JoinError, JoinHandle},
+};
 
-use crate::desktop::{Command, History, Output, State, host::TerminalHost, state};
+use crate::{
+    desktop::{Command, History, Output, State, host::TerminalHost, state},
+    worker::panicked,
+};
 
 pub(crate) struct Backend {
-    runtime: Runtime,
+    runtime: Handle,
     engine: Engine,
-    running: JoinHandle<()>,
+    running: Option<(Runtime, JoinHandle<()>)>,
     hidden: BTreeSet<String>,
     stacked: bool,
 }
@@ -45,9 +51,9 @@ impl Backend {
             }
         });
         Ok(Self {
-            runtime,
+            runtime: runtime.handle().clone(),
             engine,
-            running,
+            running: Some((runtime, running)),
             hidden: BTreeSet::new(),
             stacked: false,
         })
@@ -161,14 +167,26 @@ impl Backend {
         staging.persist_noclobber(destination).map_err(io::Error::other)?;
         Ok(result)
     }
+
+    pub(crate) fn stop(&mut self) -> io::Result<()> {
+        let Some((runtime, running)) = self.running.take() else {
+            return Ok(());
+        };
+        self.engine.quit();
+        let ran = runtime.block_on(running);
+        // Hand the lease to another front end now instead of letting it expire, even after a failed run.
+        runtime.block_on(self.engine.release());
+        // Dropping the runtime would wait for blocking work still in flight, such as a transcript scan or a keychain
+        // unlock prompt, and keep the terminal from being restored.
+        runtime.shutdown_background();
+        ran.map_err(JoinError::into_panic).map_err(panicked("engine"))
+    }
 }
 
 impl Drop for Backend {
     fn drop(&mut self) {
-        // Hand the lease to another front end now instead of letting it expire.
-        self.engine.quit();
-        let _ = self.runtime.block_on(&mut self.running);
-        self.runtime.block_on(self.engine.release());
+        // Finds the engine still running only while the worker unwinds, and its panic is the error that gets reported.
+        let _ = self.stop();
     }
 }
 

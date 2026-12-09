@@ -65,8 +65,11 @@ fn keyring_failure_stops_a_daemon_that_is_still_running() {
             })
             .join()
     });
-    assert!(unlock.is_err());
+    let message = unlock.err().unwrap().downcast::<String>().unwrap();
+    assert!(message.contains("did not serve an unlocked collection"), "{message}");
+    assert!(message.contains("exit: None"), "{message}");
     assert_eq!(unsafe { libc::kill(pid, 0) }, -1);
+    assert_eq!(std::io::Error::last_os_error().raw_os_error(), Some(libc::ESRCH));
 }
 
 #[test]

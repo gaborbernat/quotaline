@@ -34,10 +34,39 @@ fn keyring_failure_reports_how_the_daemon_exited() {
     tokio::runtime::Runtime::new().unwrap().block_on(async {
         let fixture = isolated_service(&serde_json::json!({}));
         let mut keyring = spawn_keyring(&fixture);
-        keyring.kill().unwrap();
-        keyring.wait().unwrap();
+        keyring.0.kill().unwrap();
         unlock_keyring(&fixture, keyring).await;
     });
+}
+
+#[cfg(feature = "fixture-api")]
+#[test]
+fn keyring_failure_stops_a_daemon_that_is_still_running() {
+    let fixture = isolated_service(&serde_json::json!({}));
+    let keyring = spawn_keyring(&fixture);
+    let pid = keyring.0.id() as i32;
+    tokio::runtime::Runtime::new().unwrap().block_on(async {
+        let connection = zbus::connection::Builder::address(fixture.address.as_str())
+            .build()
+            .await
+            .unwrap();
+        let secrets =
+            secret_service::SecretService::connect_with_existing(secret_service::EncryptionType::Dh, connection)
+                .await
+                .unwrap();
+        secrets.get_default_collection().await.unwrap().lock().await.unwrap();
+    });
+    let unlock = std::thread::scope(|scope| {
+        scope
+            .spawn(|| {
+                tokio::runtime::Runtime::new()
+                    .unwrap()
+                    .block_on(unlock_keyring(&fixture, keyring))
+            })
+            .join()
+    });
+    assert!(unlock.is_err());
+    assert_eq!(unsafe { libc::kill(pid, 0) }, -1);
 }
 
 #[test]

@@ -172,7 +172,7 @@ pub(crate) async fn start_keyring(fixture: &IsolatedService) -> Process {
 }
 
 #[cfg(feature = "fixture-api")]
-pub(crate) fn spawn_keyring(fixture: &IsolatedService) -> Child {
+pub(crate) fn spawn_keyring(fixture: &IsolatedService) -> Process {
     let mut keyring = environment(
         &mut Command::new("gnome-keyring-daemon"),
         fixture.scratch.path(),
@@ -190,11 +190,11 @@ pub(crate) fn spawn_keyring(fixture: &IsolatedService) -> Child {
     BufReader::new(keyring.stdout.take().unwrap())
         .read_to_end(&mut Vec::new())
         .unwrap();
-    keyring
+    Process(keyring)
 }
 
 #[cfg(feature = "fixture-api")]
-pub(crate) async fn unlock_keyring(fixture: &IsolatedService, mut keyring: Child) -> Process {
+pub(crate) async fn unlock_keyring(fixture: &IsolatedService, mut keyring: Process) -> Process {
     let connection = zbus::connection::Builder::address(fixture.address.as_str())
         .build()
         .await
@@ -210,11 +210,11 @@ pub(crate) async fn unlock_keyring(fixture: &IsolatedService, mut keyring: Child
     if let Err(error) = unlocked {
         panic!(
             "gnome-keyring-daemon did not serve an unlocked collection: {error}\nexit: {:?}\nlog:\n{}",
-            wait_for_exit(&mut keyring, Duration::from_secs(1)).map(|status| status.to_string()),
-            fs::read_to_string(fixture.scratch.path().join("keyring.log")).unwrap(),
+            wait_for_exit(&mut keyring.0, Duration::from_secs(1)).map(|status| status.to_string()),
+            String::from_utf8_lossy(&fs::read(fixture.scratch.path().join("keyring.log")).unwrap_or_default()),
         );
     }
-    Process(keyring)
+    keyring
 }
 
 #[cfg(feature = "fixture-api")]

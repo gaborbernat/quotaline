@@ -19,7 +19,6 @@ use std::{
         atomic::{AtomicBool, Ordering},
         mpsc,
     },
-    thread,
     time::{Duration, Instant},
 };
 
@@ -31,6 +30,7 @@ use crate::{
     pages::{self, Page},
     snapshot::LocalSnapshot,
     snapshot_schedule::SnapshotSchedule,
+    worker::Worker,
 };
 
 pub(crate) fn run(source: Source) -> io::Result<()> {
@@ -61,7 +61,7 @@ pub(crate) fn run(source: Source) -> io::Result<()> {
     let live = matches!(source, Source::Live);
     let mut dashboard = Dashboard::new(live);
     let mut keys = Keys::default();
-    let (jobs, responses) = worker(source);
+    let (mut jobs, responses) = worker(source);
     let mut snapshots = SnapshotSchedule::new(Instant::now());
     let mut last_size = None;
     let mut redraw = true;
@@ -81,7 +81,7 @@ pub(crate) fn run(source: Source) -> io::Result<()> {
             redraw = true;
         }
         if snapshots.start(Instant::now()) {
-            jobs.send(Job::Snapshot).map_err(io::Error::other)?;
+            jobs.send(Job::Snapshot)?;
         }
 
         let size = terminal.size()?;
@@ -163,16 +163,16 @@ pub(crate) fn run(source: Source) -> io::Result<()> {
                     let signed_in = outcome.is_ok();
                     dashboard.apply_output(dashboard.page(), outcome.map(Output::Done));
                     if signed_in {
-                        send(&jobs, &mut dashboard, Command::SignIn(provider))?;
+                        send(&mut jobs, &mut dashboard, Command::SignIn(provider))?;
                     }
                 }
-                Some(command) => send(&jobs, &mut dashboard, command)?,
+                Some(command) => send(&mut jobs, &mut dashboard, command)?,
                 None => {}
             }
             redraw = true;
         }
     }
-    Ok(())
+    jobs.finish()
 }
 
 /// Holds raw mode and the alternate screen, restoring the terminal however the dashboard exits.
@@ -309,12 +309,12 @@ fn show(dashboard: &mut Dashboard, page: Page) -> Option<Command> {
     page.command()
 }
 
-fn send(jobs: &mpsc::Sender<Job>, dashboard: &mut Dashboard, command: Command) -> io::Result<()> {
+fn send(jobs: &mut Worker<Job>, dashboard: &mut Dashboard, command: Command) -> io::Result<()> {
     let page = pages::output_page(&command, dashboard.page());
     if page != dashboard.page() {
         dashboard.show(page);
     }
-    jobs.send(Job::Command(page, command)).map_err(io::Error::other)
+    jobs.send(Job::Command(page, command))
 }
 
 /// Where the worker reads from: the engine, or a snapshot that has no actions.
@@ -323,10 +323,9 @@ enum Feed {
     Local(LocalSnapshot),
 }
 
-fn worker(source: Source) -> (mpsc::Sender<Job>, mpsc::Receiver<Response>) {
-    let (send_job, jobs) = mpsc::channel();
+fn worker(source: Source) -> (Worker<Job>, mpsc::Receiver<Response>) {
     let (send_response, responses) = mpsc::channel();
-    thread::spawn(move || {
+    let worker = Worker::spawn(move |jobs| {
         let mut feed = match source {
             Source::Live => Feed::Live(Backend::start().map(Box::new).map_err(|error| error.to_string())),
             Source::Local(local) => Feed::Local(local),
@@ -354,8 +353,12 @@ fn worker(source: Source) -> (mpsc::Sender<Job>, mpsc::Receiver<Response>) {
             };
             let _ = send_response.send(response);
         }
+        match feed {
+            Feed::Live(Ok(mut backend)) => backend.stop(),
+            Feed::Live(Err(_)) | Feed::Local(_) => Ok(()),
+        }
     });
-    (send_job, responses)
+    (worker, responses)
 }
 
 enum Job {

@@ -8,6 +8,7 @@ mod preferences;
 mod snapshot;
 mod snapshot_schedule;
 mod usage;
+mod worker;
 
 #[cfg(not(test))]
 mod runtime;

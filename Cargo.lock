@@ -2592,6 +2592,7 @@ dependencies = [
  "quotaline-quota",
  "quotaline-text",
  "ratatui",
+ "rusqlite",
  "rustix",
  "serde",
  "serde_json",

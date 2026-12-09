@@ -141,7 +141,7 @@ fn live_engine_runs_every_command() {
         (b":diagnostics\r", "history_path"),
         (b":issue\r", "https://github.com/"),
         (b":spend\r", "by_provider"),
-        (b":reviews\r", "review"),
+        (b":reviews\r", "\"week\""),
         (b":logs full\r", "Service started"),
         (b"2", "Latest"),
         (b"[", "Latest"),
@@ -151,8 +151,8 @@ fn live_engine_runs_every_command() {
         (b":refresh invalid\r", "Refresh was declined by Quotaline"),
         (b":visibility nonsense\r", "expected"),
         (b":visibility {}\r", "missing field"),
-        (b":metric projectCost\r", "Latest"),
-        (b":metric unknown\r", "unknown"),
+        (b":metric projectCost\r", "Cost by project"),
+        (b":metric unknown\r", "Unknown metric"),
     ] {
         cli.write(keys);
         cli.read_until(reply);
@@ -171,7 +171,13 @@ fn live_engine_runs_every_command() {
             assert!(Instant::now() < deadline, "{command} wrote nothing");
             cli.read_output();
         }
-        assert!(fs::read_to_string(path).unwrap().starts_with(header));
+        let exported = fs::read_to_string(path).unwrap();
+        assert!(
+            exported.starts_with(header),
+            "{command} wrote {:?} on {:?}",
+            exported.lines().next(),
+            cli.screen.screen().contents()
+        );
     }
     for command in [":export", ":export-all"] {
         cli.write(format!("{command} /\r").as_bytes());

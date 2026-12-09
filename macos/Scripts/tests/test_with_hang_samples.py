@@ -133,17 +133,17 @@ def test_unresponsive_command_is_killed(tmp_path: Path, mocker: MockerFixture) -
 
     mocker.patch.object(subprocess.Popen, "wait", autospec=True, side_effect=bounded_wait)
     popen: Final = mocker.spy(subprocess, "Popen")
+    # The child speaks only once it ignores SIGTERM, and the window outlasts a slow interpreter start.
     result: Final = main(
         [
-            "0.002",
+            "0.05",
             str(tmp_path),
             sys.executable,
             "-c",
-            "import signal,time;signal.signal(signal.SIGTERM,signal.SIG_IGN);time.sleep(30)",
+            "import signal,time;signal.signal(signal.SIGTERM,signal.SIG_IGN);print(flush=True);time.sleep(30)",
         ]
     )
-    # On a loaded runner SIGTERM can land before the child ignores it; otherwise only SIGKILL ends it.
-    assert (result, popen.spy_return.returncode in {-signal.SIGTERM, -signal.SIGKILL}) == (_TIMEOUT, True)
+    assert (result, popen.spy_return.returncode) == (_TIMEOUT, -signal.SIGKILL)
 
 
 def test_cli_returns_status(tmp_path: Path, mocker: MockerFixture) -> None:
@@ -156,32 +156,31 @@ def test_cli_returns_status(tmp_path: Path, mocker: MockerFixture) -> None:
     assert result.value.code == _FAILURE
 
 
-def test_timeout_kills_a_descendant_after_its_parent_exits(tmp_path: Path) -> None:
+def test_timeout_kills_a_descendant_after_its_parent_exits(tmp_path: Path, mocker: MockerFixture) -> None:
     """A responsive parent must not hide a descendant that ignores termination."""
+    marker: Final = tmp_path / "descendant.pid"
     child: Final = (
         "import os,signal,time;signal.signal(signal.SIGTERM,signal.SIG_IGN);"
-        "print(os.getpid(),flush=True);time.sleep(30)"
+        f"open({str(marker)!r},'w').write(str(os.getpid()));print(flush=True);time.sleep(300)"
     )
+    popen: Final = mocker.spy(subprocess, "Popen")
     try:
+        # Each process speaks once it is ready, and the window outlasts a slow interpreter start.
         result: Final = main(
             [
-                "0.01",
+                "0.05",
                 str(tmp_path),
                 sys.executable,
                 "-c",
-                (
-                    f"import os,subprocess,sys,time;print(os.getpid(),flush=True);"
-                    f"subprocess.Popen([sys.executable,'-c',{child!r}]);time.sleep(30)"
-                ),
+                f"import subprocess,sys,time;subprocess.Popen([sys.executable,'-c',{child!r}]);time.sleep(30)",
             ]
         )
-        child_pid: Final = int((tmp_path / "output.log").read_text().splitlines()[1])
+        child_pid: Final = int(marker.read_text())
         assert result == _TIMEOUT
         psutil.wait_procs([process for process in psutil.process_iter() if process.pid == child_pid], timeout=1)
         assert child_pid not in {
             process.pid for process in psutil.process_iter(["status"]) if process.info["status"] != psutil.STATUS_ZOMBIE
         }
     finally:
-        parent_pid: Final = int((tmp_path / "output.log").read_text().splitlines()[0])
         with contextlib.suppress(ProcessLookupError):
-            os.killpg(parent_pid, signal.SIGKILL)
+            os.killpg(popen.spy_return.pid, signal.SIGKILL)

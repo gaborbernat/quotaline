@@ -11,6 +11,33 @@ Earlier macOS releases were published from the
 
 <!-- release notes -->
 
+<a name="release-0-3-1"></a>
+
+## 0.3.1 (2026-12-09)
+
+<a name="release-0-3-1-changes"></a>
+
+### Changes
+
+- `quotaline-tui` now exits with an error naming the panic when its engine or worker crashes, printed after the terminal
+  is restored. An engine crash used to end the dashboard silently with success
+  ([#95](https://github.com/quotaline/quotaline/pull/95)) by [@gaborbernat](https://github.com/gaborbernat).
+
+<a name="release-0-3-1-fixed"></a>
+
+### Fixed
+
+- `quotaline-tui` now hands its polling lease to the GNOME Shell extension and other open dashboards before it exits, so
+  they poll at once instead of after the lease expires ([#95](https://github.com/quotaline/quotaline/pull/95)) by
+  [@gaborbernat](https://github.com/gaborbernat).
+
+<a name="release-0-3-1-security"></a>
+
+### Security
+
+- Update the bundled URL parser to address RUSTSEC-2026-0592 ([#69](https://github.com/quotaline/quotaline/pull/69)) by
+  [@gaborbernat](https://github.com/gaborbernat).
+
 <a name="release-0-3-0"></a>
 
 ## 0.3.0 (2026-11-19)

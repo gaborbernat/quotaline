@@ -27,6 +27,19 @@ fn process_cleanup_kills_and_reaps_a_stopped_child() {
     assert_eq!(std::io::Error::last_os_error().raw_os_error(), Some(libc::ECHILD));
 }
 
+#[cfg(feature = "fixture-api")]
+#[test]
+#[should_panic(expected = "exit: Some(\"signal: 9 (SIGKILL)\")")]
+fn keyring_failure_reports_how_the_daemon_exited() {
+    tokio::runtime::Runtime::new().unwrap().block_on(async {
+        let fixture = isolated_service(&serde_json::json!({}));
+        let mut keyring = spawn_keyring(&fixture);
+        keyring.kill().unwrap();
+        keyring.wait().unwrap();
+        unlock_keyring(&fixture, keyring).await;
+    });
+}
+
 #[test]
 fn shell_test_process_cannot_inherit_desktop_service_addresses() {
     let scratch = tempfile::tempdir().unwrap();

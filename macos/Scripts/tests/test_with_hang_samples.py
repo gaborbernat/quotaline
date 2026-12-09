@@ -161,7 +161,7 @@ def test_timeout_kills_a_descendant_after_its_parent_exits(tmp_path: Path, mocke
     marker: Final = tmp_path / "descendant.pid"
     child: Final = (
         "import os,signal,time;signal.signal(signal.SIGTERM,signal.SIG_IGN);"
-        f"open({str(marker)!r},'w').write(str(os.getpid()));print(flush=True);time.sleep(30)"
+        f"open({str(marker)!r},'w').write(str(os.getpid()));print(flush=True);time.sleep(300)"
     )
     popen: Final = mocker.spy(subprocess, "Popen")
     try:

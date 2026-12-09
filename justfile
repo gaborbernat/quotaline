@@ -210,7 +210,7 @@ macos-bindings:
     mkdir -p {{ root }}/target/swift-bindings/Sources {{ root }}/target/swift-bindings/Headers {{ root }}/macos/Generated
     MACOSX_DEPLOYMENT_TARGET=14.0 CARGO_TARGET_DIR={{ root }}/target/macos-rust cargo build --release --locked -p quotaline-macos-ffi --target aarch64-apple-darwin
     MACOSX_DEPLOYMENT_TARGET=14.0 CARGO_TARGET_DIR={{ root }}/target/macos-rust cargo build --release --locked -p quotaline-macos-ffi --target x86_64-apple-darwin
-    CARGO_TARGET_DIR={{ root }}/target/uniffi-install cargo install --locked --version 0.32.2 --features cli --bin uniffi-bindgen-swift --root {{ root }}/target/uniffi-tools uniffi
+    CARGO_TARGET_DIR={{ root }}/target/uniffi-install cargo install --locked --version "$(cargo pkgid --locked uniffi | sed 's/.*@//')" --features cli --bin uniffi-bindgen-swift --root {{ root }}/target/uniffi-tools uniffi
     {{ root }}/target/uniffi-tools/bin/uniffi-bindgen-swift --config {{ root }}/macos/uniffi.toml --swift-sources {{ root }}/target/macos-rust/aarch64-apple-darwin/release/libquotaline_macos_ffi.a {{ root }}/target/swift-bindings/Sources
     {{ root }}/target/uniffi-tools/bin/uniffi-bindgen-swift --headers {{ root }}/target/macos-rust/aarch64-apple-darwin/release/libquotaline_macos_ffi.a {{ root }}/target/swift-bindings/Headers
     {{ root }}/target/uniffi-tools/bin/uniffi-bindgen-swift --modulemap --module-name quotaline_macos_ffiFFI --modulemap-filename module.modulemap {{ root }}/target/macos-rust/aarch64-apple-darwin/release/libquotaline_macos_ffi.a {{ root }}/target/swift-bindings/Headers

@@ -565,7 +565,7 @@ jobs:
         uses: actions/cache@v6.1.0
         with:
           path: target/uniffi-tools
-          key: uniffi-0.32.2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+          key: uniffi-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
       - name: 🏗️ Build Rust bindings
         if: steps.bindings.outputs.cache-hit != 'true'
         run: just macos-bindings

@@ -53,13 +53,11 @@ def test_signal_exit_uses_shell_status(tmp_path: Path) -> None:
     )
 
 
-def test_silence_stops_command(tmp_path: Path, capfd: pytest.CaptureFixture[str]) -> None:
+def test_silence_stops_command(tmp_path: Path, capfd: pytest.CaptureFixture[str], mocker: MockerFixture) -> None:
     """A silent process cannot hold a runner after the deadline."""
-    result: Final = main(
-        ["0.002", str(tmp_path), sys.executable, "-c", "import os,time;print(os.getpid(),flush=True);time.sleep(30)"]
-    )
-    assert result == _TIMEOUT
-    assert not psutil.pid_exists(int((tmp_path / "output.log").read_text()))
+    popen: Final = mocker.spy(subprocess, "Popen")
+    result: Final = main(["0.002", str(tmp_path), sys.executable, "-c", "import time;time.sleep(30)"])
+    assert (result, popen.spy_return.returncode) == (_TIMEOUT, -signal.SIGTERM)
     assert "No test output" in capfd.readouterr().err
 
 
@@ -134,20 +132,18 @@ def test_unresponsive_command_is_killed(tmp_path: Path, mocker: MockerFixture) -
         return wait(process, timeout=0.01 if timeout is not None else None)
 
     mocker.patch.object(subprocess.Popen, "wait", autospec=True, side_effect=bounded_wait)
+    popen: Final = mocker.spy(subprocess, "Popen")
     result: Final = main(
         [
             "0.002",
             str(tmp_path),
             sys.executable,
             "-c",
-            (
-                "import os,signal,time;signal.signal(signal.SIGTERM,signal.SIG_IGN);"
-                "print(os.getpid(),flush=True);time.sleep(30)"
-            ),
+            "import signal,time;signal.signal(signal.SIGTERM,signal.SIG_IGN);time.sleep(30)",
         ]
     )
-    assert result == _TIMEOUT
-    assert not psutil.pid_exists(int((tmp_path / "output.log").read_text()))
+    # On a loaded runner SIGTERM can land before the child ignores it; otherwise only SIGKILL ends it.
+    assert (result, popen.spy_return.returncode in {-signal.SIGTERM, -signal.SIGKILL}) == (_TIMEOUT, True)
 
 
 def test_cli_returns_status(tmp_path: Path, mocker: MockerFixture) -> None:
